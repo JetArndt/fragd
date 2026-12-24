@@ -991,17 +991,17 @@
     els.copyCode.addEventListener('click', copyCode);
 
     els.brandLink.addEventListener('click', async function () {
-      if (hostHas('OpenFragdSite')) {
+      if (hostHas('OpenGitHub')) {
         try {
-          const reply = parseNative(await hostCall('OpenFragdSite'));
+          const reply = parseNative(await hostCall('OpenGitHub'));
           if (reply && reply.ok === false) {
-            showToast('error', reply.error || 'Could not open fragd.org.');
+            showToast('error', reply.error || 'Could not open GitHub.');
           }
         } catch (error) {
-          showToast('error', 'Could not open fragd.org.');
+          showToast('error', 'Could not open GitHub.');
         }
       } else {
-        window.open('https://fragd.org', '_blank', 'noopener');
+        window.open('https://github.com/JetArndt/fragd', '_blank', 'noopener');
       }
     });
 

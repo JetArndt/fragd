@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 // The interface is fully local; external links go through the
-                // native openFragdSite/openFolder methods instead.
+                // native openGitHub/openFolder methods instead.
                 return true;
             }
         });
@@ -298,12 +298,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String openFragdSite() {
+        public String openGitHub() {
             runOnUiThread(() -> {
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://fragd.org")));
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/JetArndt/fragd")));
                 } catch (Exception error) {
-                    Toast.makeText(MainActivity.this, "Could not open fragd.org", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "Could not open GitHub", Toast.LENGTH_SHORT).show();
                 }
             });
             return "{\"ok\":true}";

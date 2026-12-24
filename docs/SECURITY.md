@@ -125,7 +125,7 @@ sanitization, escaped UI rendering) held. The following abuse/robustness gaps we
 | A flood of unpaired relay TCP connections could grow the pending map without bound. | Hard cap of 4,096 pending streams plus existing 90 s TTL cleanup; excess streams are closed. |
 | Unbounded registrations could exhaust relay memory. | Registered-client cap (10,000 default) with `server_full` error. |
 | Device code reassignment or re-registration over an existing socket. | Confirmed rejected by identity-derived code verification and `already_connected`/`code_collision` logic; added a unit test proving a registration signature cannot be replayed for a different code, identity or nonce. |
-| `wss://`/browser hand-off from the web UI could become an open redirect if the page passed arbitrary URLs to the host. | The bottom-left logo calls a native binding with a URL fixed in C++ (`https://fragd.org`); no URL argument crosses the boundary. |
+| `wss://`/browser hand-off from the web UI could become an open redirect if the page passed arbitrary URLs to the host. | The bottom-left logo calls a native binding with a URL fixed in native code (`https://github.com/JetArndt/fragd`); no URL argument crosses the boundary. |
 | Card color/font values rendered in inline styles could inject CSS if unvalidated. | Colors must match `#rrggbb` (checked in both Rust and JS), fonts come from a fixed key map, platform labels from a fixed switch; names/codes are HTML-escaped. |
 | Popup content or native text could be spoofed/formatted by remote names. | Win32 popup uses fixed fonts/colors and ellipsized `DrawTextW` with `DT_NOPREFIX`; UI uses `textContent`/escaping; no HTML or command execution from remote input. |
 

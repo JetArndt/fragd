@@ -143,8 +143,8 @@ No protocol, crypto or policy runs in C.
   not re-prompt;
 - the window/taskbar icon: `assets/fragd.rc` compiles the multi-size light-logo `fragd.ico` as resource 101
   into the executable, and `apply_window_icon` sends both `WM_SETICON` sizes to the WebView window;
-- `__hostOpenFragdSite` opens the fixed URL `https://fragd.org` with the OS default browser. The page cannot
-  pass an arbitrary URL to the host;
+- `__hostOpenGitHub` opens the fixed URL `https://github.com/JetArndt/fragd` with the OS default browser.
+  The page cannot pass an arbitrary URL to the host; Android exposes the equivalent `openGitHub` method;
 - locating `web/` next to the executable (or via `FRAGD_WEB_DIR` / build-time source path) and navigating
   the WebView to its `file://` URL.
 
@@ -167,7 +167,7 @@ It contains no networking, cryptography or transfer logic. C++ was chosen over C
   note line (`4 TB max per transfer` or file summary) plus a small Copy code link. Active transfers appear
   in a compact section only while present. **Latest Transfers** is a left-aligned grid of large colored
   cards; a fixed `Copyright Zeax, ORG.` sits bottom-right and a 42 px light-logo button sits bottom-left
-  (clicking it calls `__hostOpenFragdSite`). The right-click editor is a fixed popover with a live preview,
+  (clicking it calls `__hostOpenGitHub`). The right-click editor is a fixed popover with a live preview,
   name input, 12 color swatches plus Random, eight font options, Remove, Cancel and Save.
 - `styles.css` follows the mockup palette and the user's Lagu app tokens: `#0c0c0c` background, `#1a1a1a`
   fields, `#262626`/`#333333` borders, `#e7e7e7` text, `#9c9c9c`/`#6d6d6d` secondary text, `#7d97b8`

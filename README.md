@@ -4,7 +4,7 @@
 
 # FRAGD
 
-**File Routing Across General Devices** — fast, private file sharing between the PCs and phones on your
+**File Routing Across General Devices**. Fast, private file sharing between the PCs and phones on your
 local network, by Zeax.
 
 Open FRAGD on two devices connected to the same Wi-Fi/LAN, type one six-character code, choose files, and
@@ -17,20 +17,35 @@ Phone ┘                      signaling + fallback relay, on your network only
                              file bytes: direct Noise-encrypted TCP when possible
 ```
 
+## Downloads
+
+[![Latest release](https://img.shields.io/github/v/release/JetArndt/fragd?style=for-the-badge&logo=github&label=release)](https://github.com/JetArndt/fragd/releases/latest)
+[![Total downloads](https://img.shields.io/github/downloads/JetArndt/fragd/total?style=for-the-badge&logo=github&label=downloads)](https://github.com/JetArndt/fragd/releases)
+
+| Package | Download |
+| --- | --- |
+| Windows portable | [![Download Windows portable](https://img.shields.io/github/downloads/JetArndt/fragd/v0.1.0/fragd-0.1.0-windows-portable-x64.zip?style=for-the-badge&logo=windows&label=windows%20portable)](https://github.com/JetArndt/fragd/releases/download/v0.1.0/fragd-0.1.0-windows-portable-x64.zip) |
+| Windows installer | [![Download Windows installer](https://img.shields.io/github/downloads/JetArndt/fragd/v0.1.0/fragd-0.1.0-windows-setup-x64.exe?style=for-the-badge&logo=windows&label=windows%20installer)](https://github.com/JetArndt/fragd/releases/download/v0.1.0/fragd-0.1.0-windows-setup-x64.exe) |
+| Debian / Ubuntu | [![Download Debian package](https://img.shields.io/github/downloads/JetArndt/fragd/v0.1.0/fragd_0.1.0_amd64.deb?style=for-the-badge&logo=debian&label=debian%20%2F%20ubuntu)](https://github.com/JetArndt/fragd/releases/download/v0.1.0/fragd_0.1.0_amd64.deb) |
+| Linux AppImage | [![Download Linux AppImage](https://img.shields.io/github/downloads/JetArndt/fragd/v0.1.0/fragd-0.1.0-linux-x86_64.AppImage?style=for-the-badge&logo=linux&label=linux%20appimage)](https://github.com/JetArndt/fragd/releases/download/v0.1.0/fragd-0.1.0-linux-x86_64.AppImage) |
+| Flatpak | [![Download Flatpak bundle](https://img.shields.io/github/downloads/JetArndt/fragd/v0.1.0/fragd-0.1.0-linux-x86_64.flatpak?style=for-the-badge&logo=flatpak&label=flatpak)](https://github.com/JetArndt/fragd/releases/download/v0.1.0/fragd-0.1.0-linux-x86_64.flatpak) |
+| Android APK | [![Download Android APK](https://img.shields.io/github/downloads/JetArndt/fragd/v0.1.0/fragd-0.1.0-android.apk?style=for-the-badge&logo=android&label=android%20apk)](https://github.com/JetArndt/fragd/releases/download/v0.1.0/fragd-0.1.0-android.apk) |
+
+All packages are attached to [release v0.1.0](https://github.com/JetArndt/fragd/releases/tag/v0.1.0);
+SHA-256 checksums are in `SHA256SUMS.txt` on the release page.
+
 ## Status
 
-- **Windows x64** — built and tested end to end: dark Inter UI, centered code, Latest Transfers cards,
+- **Windows x64**: built and tested end to end: dark Inter UI, centered code, Latest Transfers cards,
   right-click card editor, native incoming-request popup, folder picker on Accept, LAN mode, branded
-  taskbar icon, bottom-left logo linking to fragd.org, rate limiting.
-- **Android** — native WebView host with JNI bridge into the same Rust engine, LAN mode, system document
+  taskbar icon, bottom-left logo linking to the GitHub repository, rate limiting.
+- **Android**: native WebView host with JNI bridge into the same Rust engine, LAN mode, system document
   picker, app Downloads folder for received files. Release APK is built by GitHub Actions.
-- **Linux** — `.deb`, `.AppImage` and `.flatpak` bundles built by the release workflow on Ubuntu 24.04;
+- **Linux**: `.deb`, `.AppImage` and `.flatpak` bundles built by the release workflow on Ubuntu 24.04;
   uses GTK 3 + WebKitGTK 4.1. The native desktop popup is Windows-only, so LAN requests appear in-app.
-- **macOS** — CMake target and `osascript` pickers are included, but there is no packaged macOS build yet
+- **macOS**: CMake target and `osascript` pickers are included, but there is no packaged macOS build yet
   (requires a Mac runner and code signing). The desktop popup and taskbar icon are Windows-only.
-- **iOS** — not implemented yet.
-
-Releases and packaged downloads: <https://github.com/JetArndt/fragd/releases>.
+- **iOS**: not implemented yet.
 
 ## How local mode works
 
@@ -83,24 +98,24 @@ No relay command is needed. The first window hosts the embedded LAN relay and th
 | --- | --- | --- |
 | ![FRAGD main screen](docs/screenshots/main.png) | ![Incoming popup](docs/screenshots/popup.png) | ![Edit card](docs/screenshots/edit-card.png) |
 
-- **Your code** — `"<PC name>'s Code"` and the six-character code centered at the top, with a **Copy code**
+- **Your code**: `"<PC name>'s Code"` and the six-character code centered at the top, with a **Copy code**
   link. Stored in `identity.json` in the data folder and never regenerated while that file exists.
-- **Send bar** — recipient code field, folder button for the native multi-file picker, and **Send**.
-- **Latest Transfers** — colored cards for completed transfers (up to 8, most recent first). Shows the
+- **Send bar**: recipient code field, folder button for the native multi-file picker, and **Send**.
+- **Latest Transfers**: colored cards for completed transfers (up to 8, most recent first). Shows the
   peer's verified device name, OS icon/label (Windows, Linux, macOS, Android, iOS) and code. Click a card to
   fill its code. Colors are random on first creation; font is Inter by default.
 - **Right-click a card** to edit its name, color (12 swatches or **Random**), font (Inter, Segoe UI,
   Georgia, Times New Roman, Verdana, Courier New, Trebuchet MS, Comic Sans MS), or remove it. Saved in
   `shortcuts.json`.
-- **Incoming popup (Windows)** — borderless rounded card at the bottom-right of the screen with `FRAGD`,
+- **Incoming popup (Windows)**: borderless rounded card at the bottom-right of the screen with `FRAGD`,
   close cross, sender name, `code · wants to send N files · size`, file rows, pink-text **Decline** and
   steel-blue **Accept**. Accepting opens the folder picker. Closing the card leaves the request pending.
-- **Logo** — bottom-left light logo opens `https://fragd.org` in the default browser via a fixed native URL.
-  The light/dark logo sources are in `web/assets/` and `apps/desktop/assets/`; `fragd.ico` is compiled into
-  the Windows executable and set on the window/taskbar.
-- **Rate limit** — one transfer request every five seconds per device, enforced by the sender, the relay
+- **Logo**: bottom-left light logo opens `https://github.com/JetArndt/fragd` in the default browser via a
+  fixed native URL. The light/dark logo sources are in `web/assets/` and `apps/desktop/assets/`; `fragd.ico`
+  is compiled into the Windows executable and set on the window/taskbar.
+- **Rate limit**: one transfer request every five seconds per device, enforced by the sender, the relay
   (keyed by device code) and the recipient; at most 12 unaccepted incoming requests are held.
-- **No code changes** — the code is derived from the device's Ed25519 identity. The relay recomputes it on
+- **No code changes**: the code is derived from the device's Ed25519 identity. The relay recomputes it on
   registration and handshakes; clients cannot choose or change a code.
 
 ### Rate limits, bounds and privacy
@@ -117,7 +132,7 @@ The Android app is in `platforms/android/`:
 
 - Java `MainActivity` hosts a full-screen WebView with the same `web/` interface.
 - `window.__androidHost` exposes synchronous bridge methods (`command`, `poll`, `chooseFiles`,
-  `chooseFolder`, `openFolder`, `openFragdSite`, `appInfo`) backed by JNI in `crates/fragd-ffi/src/android.rs`.
+  `chooseFolder`, `openFolder`, `openGitHub`, `appInfo`) backed by JNI in `crates/fragd-ffi/src/android.rs`.
 - **LAN mode is enabled by default** (the phone can discover or host the local relay). A multicast lock is
   acquired for UDP broadcast discovery.
 - **Choose files** uses Android's document picker (multi-select), copies the selection into app cache, then
@@ -249,11 +264,12 @@ re-election after a disconnect. `fragd-server` remains a standalone binary for m
   files are removed on failure/cancel.
 - Request rate limiting (5 s) at three layers; caps for pending requests, handshakes, relay streams and
   clients.
-- The desktop app icon is embedded as resource 101; the logo button opens only `https://fragd.org`.
+- The desktop app icon is embedded as resource 101; the logo button opens only
+  `https://github.com/JetArndt/fragd`.
 
-Known limits — short-code collision grinding by a malicious relay, no independent audit, LAN discovery can
-be blocked by client isolation, AppImage/Flatpak rely on system WebKitGTK, Android folder choice is limited
-to the app Downloads folder — are documented in [docs/SECURITY.md](docs/SECURITY.md) and
+Known limits (short-code collision grinding by a malicious relay, no independent audit, LAN discovery
+blocked by client isolation, AppImage/Flatpak relying on system WebKitGTK, Android folder choice limited to
+the app Downloads folder) are documented in [docs/SECURITY.md](docs/SECURITY.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tests and CI

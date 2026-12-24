@@ -1668,10 +1668,10 @@ int run_app(const std::vector<std::string> &raw_args) {
              json_quote(platform_name()) + "}";
     });
 
-    window.bind("__hostOpenFragdSite", [](const std::string &) -> std::string {
+    window.bind("__hostOpenGitHub", [](const std::string &) -> std::string {
       // The URL is fixed in native code; the page cannot ask the host to open
       // arbitrary targets.
-      if (open_external_url("https://fragd.org")) {
+      if (open_external_url("https://github.com/JetArndt/fragd")) {
         return "{\"ok\":true}";
       }
       return "{\"ok\":false,\"error\":\"could not open the browser\"}";
