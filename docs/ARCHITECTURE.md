@@ -9,9 +9,34 @@ Non-goals for this milestone:
 
 - contacts, chat, clipboard sync, folders-as-a-service, accounts or cloud storage;
 - a hosted public relay service;
-- Android/iOS host apps (the engine and UI are designed for them; the hosts are future work);
+- an iOS host app (Android is implemented in `platforms/android`; iOS can reuse the same C ABI/UI later);
 - resumable transfers, compression, deduplication, multi-source downloads;
-- full NAT traversal (ICE/STUN/UPnP).
+- full internet NAT traversal (ICE/STUN/UPnP). LAN mode needs none of it.
+
+## Local LAN mode (default)
+
+The desktop app and the Android app default to LAN-only operation (`EngineConfig.local = true`):
+
+1. `crates/fragd-core/src/local.rs` sends `FRAGD_DISCOVER_V1` UDP probes to the limited broadcast address,
+   every interface broadcast address and `127.0.0.1` on port `8789`.
+2. An instance that hosts the LAN relay answers `FRAGD_RELAY_V1 8787 8788`; clients connect their
+   WebSocket client to `ws://<responder-ip>:8787/ws`.
+3. If no relay answers within 0.8 s, the engine starts `fragd-server` in-process on `0.0.0.0:8787` /
+   `0.0.0.0:8788`, binds the UDP responder on `8789`, and uses `ws://127.0.0.1:8787/ws` itself.
+4. Binding 8787/8788 fails if another instance won the race; the loser probes discovery for up to 2 s and
+   joins the winner. If the host disappears, every reconnecting engine drops its local host state and the
+   election runs again.
+5. The server advertises its relay host from the WebSocket `Host` header, so a client that reached the host
+   at `192.168.1.20:8787` is told to use `192.168.1.20:8788` for relay fallback. Direct connections use the
+   normal LAN candidates first.
+6. The embedded relay is the same authenticated `fragd-server` (registration signatures, five-second
+   request cooldown, client/relay caps). It is reachable only on the local network interfaces; nothing is
+   port-forwarded or registered publicly.
+
+Android uses the identical Rust local mode. Java acquires a `WifiManager.MulticastLock` so UDP broadcast
+discovery works, and declares `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and
+`CHANGE_WIFI_MULTICAST_STATE` permissions. A manually configured `--server`/`FRAGD_SERVER_URL` still selects
+the original remote-relay mode.
 
 ## Component layout
 
@@ -45,6 +70,14 @@ Snapshots delivered to the UI contain `device` (code, name, paths), `connection`
 and `notice`. Shortcuts are the **Latest Transfers** cards: each completed transfer upserts the peer's
 code, verified device name, OS platform, random color, font and last-used time, persisted in the data
 folder and exposed in the snapshot as `shortcuts`.
+
+Android adds `platforms/android`: a Java `MainActivity` with a full-screen WebView, a synchronous
+`@JavascriptInterface` object (`__androidHost`) for command/poll/file-picker/folder/link methods, and JNI
+entry points in `crates/fragd-ffi/src/android.rs` that drive the same `EngineHandle`. `scripts/build-android.sh`
+cross-compiles `libfragd_core.so` for arm64-v8a, armeabi-v7a and x86_64 with `cargo-ndk`, Gradle syncs `web/`
+into `assets/web`, and the release APK is assembled and signed with the debug keystore for direct installs.
+Android scoped storage has no raw path from a SAF folder picker, so Accept saves to the app-specific
+`Android/data/org.fragd.app/files/Download/FRAGD` folder; selected files are copied to app cache before send.
 
 `web/` is static HTML, CSS and JavaScript. There is no Node.js, npm, bundler, transpiler or UI framework in
 the runtime or build path.
@@ -293,7 +326,10 @@ Terminal rows are kept for history (up to 40) and can be dismissed. Active rows 
 7. **The desktop popup is Windows-only in this milestone.** Linux and macOS builds keep the in-app request
    row and chooser-on-Accept flow; native popups there would use the same `fragd_bridge_pending_requests`
    C helper with a portal notification or `osascript` dialog.
-8. **Mobile hosts remain to be written.** The engine exposes a plain C ABI and the UI expects a few host
-   primitives, so Android and iOS hosts do not need to reimplement protocol logic. They do need platform
-   document pickers, notification permission handling, lifecycle/background handling, and packaging as
-   documented in the README.
+8. **Android is implemented; iOS is not.** Android reuses the Rust engine through JNI and the same web UI;
+   it saves received files into its app-specific Downloads folder and keeps running while the activity is
+   alive. iOS still needs a Swift/WebKit host, a document picker bridge, background/relay lifecycle and
+   packaging. Neither mobile platform has the native Windows popup; incoming requests appear in-app.
+9. **LAN broadcast discovery can be blocked.** Guest Wi-Fi/client isolation, VPNs with strict broadcast
+   filters or unusual network setups may prevent UDP discovery. Manual `--server` mode remains available,
+   and the embedded relay is still reachable by IP if direct LAN TCP works.

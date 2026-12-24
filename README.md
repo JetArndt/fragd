@@ -1,80 +1,77 @@
 # FRAGD
 
-**File Routing Across General Devices** — lightweight, open-source file sharing by Zeax.
+**File Routing Across General Devices** — fast, private file sharing between the PCs and phones on your
+local network, by Zeax.
 
-Two devices, one six-character code, one explicit approval. No account, no cloud storage, no installer
-framework, no Electron. FRAGD is a small native desktop utility with an end-to-end encrypted transfer
-engine and a blind relay fallback.
+Open FRAGD on two devices connected to the same Wi-Fi/LAN, type one six-character code, choose files, and
+let the other person accept. No account, no cloud, no public relay, no internet connection required.
 
 ```
-┌──────────────────────────────┐          wss / ws signaling          ┌──────────────────────────────┐
-│  FRAGD on Device A  k7m2x9   │ ◄──────────────────────────────────► │  fragd-server (self-hosted)  │
-│  HTML/CSS/JS + C++ WebView   │                                      │  rendezvous + blind TCP relay│
-│  C bridge + Rust engine      │ ◄──── Noise XX encrypted ──────────► │  never sees plaintext        │
-└──────────────────────────────┘       direct LAN or relay path       └──────────────────────────────┘
+PC A ─┐
+PC B ─┼── Wi-Fi / LAN ──► embedded FRAGD relay on one device (auto-elected)
+Phone ┘                      signaling + fallback relay, on your network only
+                             file bytes: direct Noise-encrypted TCP when possible
 ```
 
 ## Status
 
-This repository contains a working **desktop foundation**:
+- **Windows x64** — built and tested end to end: dark Inter UI, centered code, Latest Transfers cards,
+  right-click card editor, native incoming-request popup, folder picker on Accept, LAN mode, branded
+  taskbar icon, bottom-left logo linking to fragd.org, rate limiting.
+- **Android** — native WebView host with JNI bridge into the same Rust engine, LAN mode, system document
+  picker, app Downloads folder for received files. Release APK is built by GitHub Actions.
+- **Linux** — `.deb`, `.AppImage` and `.flatpak` bundles built by the release workflow on Ubuntu 24.04;
+  uses GTK 3 + WebKitGTK 4.1. The native desktop popup is Windows-only, so LAN requests appear in-app.
+- **macOS** — CMake target and `osascript` pickers are included, but there is no packaged macOS build yet
+  (requires a Mac runner and code signing). The desktop popup and taskbar icon are Windows-only.
+- **iOS** — not implemented yet.
 
-- Windows x64: built and exercised end to end (dark Inter-based UI with centered code, latest-transfer
-  cards, right-click card editor, persistent device code and cards, branded taskbar/exe icon, bottom-left
-  logo linking to fragd.org, native incoming-request popup, multi-file picker, folder chooser on Accept,
-  direct and relay transfers, reconnect, cancellation, clean shutdown, multi-layer request rate limiting).
-- Linux and macOS: the same CMake/WebView host has build paths for GTK3/WebKitGTK and WKWebView, but they
-  were not compiled in the environment where this milestone was developed. CI definitions are included.
-- Android and iOS: the Rust engine and relay are platform-independent and intended to be reused by thin
-  native hosts (WebView + JNI / Swift bridge). Those mobile host projects are **not included in this
-  milestone**; see [Platforms and mobile](#platforms-and-mobile).
+Releases and packaged downloads: <https://github.com/JetArndt/fragd/releases>.
 
-No public relay service is bundled. Run `fragd-server` yourself (locally for testing, or on a small VPS
-for the internet). Direct LAN transfers only need the signaling server for the initial handshake; the file
-bytes go directly between devices.
+## How local mode works
 
-## Quick start (Windows)
+There is no server to configure and nothing is exposed to the internet.
 
-Prerequisites: Rust (stable), CMake 3.20+, Visual Studio 2022 C++ Build Tools, and the WebView2 Runtime
-(preinstalled on current Windows 10/11).
+1. The first FRAGD instance on the LAN probes for an existing local relay via UDP broadcast on port `8789`.
+2. If none answers, it starts an **embedded relay** inside the app on TCP `8787` (signaling) and `8788`
+   (relay) and answers discovery probes.
+3. Later devices find that relay automatically and register their locally generated device code.
+4. When a transfer is accepted, file bytes try a direct encrypted TCP connection first and fall back to the
+   LAN relay if needed.
+5. If the host closes, reconnecting devices elect a new host automatically.
+
+Only LAN addresses are used. On Windows, allow FRAGD on **private networks** in the firewall prompt; on
+Android, grant local-network permissions (normal install permissions, no runtime dialog on most devices).
+Guest/office Wi-Fi with client isolation can block discovery/direct traffic; in that case use manual relay
+mode (below) or a network without isolation.
+
+## Quick start (Windows, local)
+
+Prerequisites: Rust stable, CMake 3.20+, Visual Studio 2022 C++ Build Tools, WebView2 Runtime.
 
 ```powershell
-# 1. Build the desktop app (also builds the Rust core and stages web assets)
 cmake -S apps/desktop -B build/desktop -G "Visual Studio 17 2022" -A x64
 cmake --build build/desktop --config Release --parallel
-
-# 2. Build the server and headless client
-cargo build --release -p fragd-server -p fragd-cli
 ```
 
-Start a relay in one terminal:
-
-```powershell
-.\target\release\fragd-server.exe --bind 127.0.0.1:8787 --relay-bind 127.0.0.1:8788
-```
-
-Start FRAGD in two more terminals (two instances need separate data folders; on two real machines just
-run the app normally):
+Run two local instances with separate data folders (on two real PCs just run the app normally):
 
 ```powershell
 $env:FRAGD_HOME="$PWD\tmp\alice"; $env:FRAGD_DEVICE_NAME="Alice"
 .\build\desktop\Release\fragd.exe
 
-$env:FRAGD_HOME="$PWD\tmp\bob";   $env:FRAGD_DEVICE_NAME="Bob"
+$env:FRAGD_HOME="$PWD\tmp\bob"; $env:FRAGD_DEVICE_NAME="Bob"
 .\build\desktop\Release\fragd.exe
 ```
 
-1. Bob reads his six-character code and tells Alice.
-2. Alice enters Bob's code, chooses files, and presses **Send**.
-3. Bob gets a native FRAGD popup on his desktop (even if the app is behind another window) listing the
-   sender, files and total size. He can press **Accept** or **Decline** there, or handle the request in the
-   app window. Accepting always opens a native folder chooser; files go into the folder he selects.
-   Nothing is written before that choice.
-4. FRAGD tries a direct encrypted TCP connection first and falls back to the encrypted relay automatically.
-   The transfer row shows the path as **Direct** or **Relay**.
+No relay command is needed. The first window hosts the embedded LAN relay and the second discovers it.
 
-Build output is self-contained: `build/desktop/Release/` contains `fragd.exe`, `fragd_core.dll`, and
-`web/`. Copy that folder to another Windows machine to run it. Put the server on a reachable host and
-point clients at it with `--server` or `FRAGD_SERVER_URL` for transfers across networks.
+1. Bob reads his code and tells Alice.
+2. Alice enters the code, chooses files, and presses **Send**.
+3. Bob gets a native popup on his desktop (and a request row in the app). **Accept** opens the folder
+   chooser; files are written only after he picks a folder. **Decline** rejects the request.
+4. The transfer row shows `Direct` or `Relay`; both sides save a **Latest Transfers** card with the peer's
+   name and OS.
 
 ## Using the app
 
@@ -82,276 +79,212 @@ point clients at it with `--server` or `FRAGD_SERVER_URL` for transfers across n
 | --- | --- | --- |
 | ![FRAGD main screen](docs/screenshots/main.png) | ![Incoming popup](docs/screenshots/popup.png) | ![Edit card](docs/screenshots/edit-card.png) |
 
-The window has no top header, no sidebar and no connection strip. Your PC name and code are centered at the
-top, the send controls sit in one rounded bar below, and completed transfers appear as large colored cards
-under **Latest Transfers**. The interface uses the palette and spacing of the Lagu app: near-black
-background, quiet grey borders, muted blue-grey accent, plain wording, and **Inter** bundled locally as the
-default font (`web/fonts/`, SIL OFL).
+- **Your code** — `"<PC name>'s Code"` and the six-character code centered at the top, with a **Copy code**
+  link. Stored in `identity.json` in the data folder and never regenerated while that file exists.
+- **Send bar** — recipient code field, folder button for the native multi-file picker, and **Send**.
+- **Latest Transfers** — colored cards for completed transfers (up to 8, most recent first). Shows the
+  peer's verified device name, OS icon/label (Windows, Linux, macOS, Android, iOS) and code. Click a card to
+  fill its code. Colors are random on first creation; font is Inter by default.
+- **Right-click a card** to edit its name, color (12 swatches or **Random**), font (Inter, Segoe UI,
+  Georgia, Times New Roman, Verdana, Courier New, Trebuchet MS, Comic Sans MS), or remove it. Saved in
+  `shortcuts.json`.
+- **Incoming popup (Windows)** — borderless rounded card at the bottom-right of the screen with `FRAGD`,
+  close cross, sender name, `code · wants to send N files · size`, file rows, pink-text **Decline** and
+  steel-blue **Accept**. Accepting opens the folder picker. Closing the card leaves the request pending.
+- **Logo** — bottom-left light logo opens `https://fragd.org` in the default browser via a fixed native URL.
+  The light/dark logo sources are in `web/assets/` and `apps/desktop/assets/`; `fragd.ico` is compiled into
+  the Windows executable and set on the window/taskbar.
+- **Rate limit** — one transfer request every five seconds per device, enforced by the sender, the relay
+  (keyed by device code) and the recipient; at most 12 unaccepted incoming requests are held.
+- **No code changes** — the code is derived from the device's Ed25519 identity. The relay recomputes it on
+  registration and handshakes; clients cannot choose or change a code.
 
-- **Your code** — `"<PC name>'s Code"` in grey, the six-character code in large white Inter below it, and a
-  small **Copy code** link under the send bar. The code is written to `identity.json` the first time the app
-  runs and reused on every later launch, so it does not change. Deleting the data folder creates a new
-  identity.
-- **Send bar** — a single rounded field with the recipient code (`abc123` placeholder), a folder button that
-  opens the native multi-file picker, and **Send**. The line under it shows `4 TB max per transfer`, or the
-  selected file count/size, with the removable file list below.
-- **Latest Transfers** — one card per PC you have completed a transfer with (up to 8, most recent first),
-  stored in `shortcuts.json`. A card shows the peer's device name (learned from the handshake/request, never
-  guessed), OS icon and label (Windows/Linux/macOS/Android/iOS, from the handshake), and code. Click a card
-  to fill its code into the send bar.
-  - Colors are chosen at random the first time a card is created.
-  - Every new card uses Inter by default.
-  - **Right-click a card** to open the editor: change its name, pick a color swatch or press **Random**,
-    choose a font (Inter, Segoe UI, Georgia, Times New Roman, Verdana, Courier New, Trebuchet MS, Comic Sans
-    MS), or remove the card. Changes are saved to `shortcuts.json` and persist across restarts.
-- **Active transfers** — pending incoming requests (**Accept** / **Decline**), outgoing requests, progress,
-  and failed/declined/cancelled rows appear in a compact **Transfers** section above the cards while they
-  need attention. Completed rows can be dismissed with **Show folder** / **Dismiss**.
-- **Rate limit** — a device can send one transfer request every five seconds. The limit is enforced in the
-  sender engine, again at the relay keyed by the authenticated device code, and again at the recipient per
-  peer; pending incoming requests are also capped. Trying again too soon shows "Please wait Ns before
-  sending another request." No request is delivered to the other side.
-- **Fixed code** — the code comes only from the local `identity.json`; it is never regenerated while that
-  file exists and the relay only accepts a registration whose code derives from the signing identity.
-  Switching codes is not a UI or protocol option; changing identity requires replacing the local data
-  folder.
-- **Logo and site link** — your light logo (folder + red arrow) is shown at the bottom-left of the app in a
-  42 px button; clicking it opens `https://fragd.org` in the default browser through a native binding with a
-  fixed URL. The dark logo variant is kept in `web/assets/fragd-logo-dark.png` and
-  `apps/desktop/assets/fragd-logo-dark.png` for light backgrounds.
-- **App/taskbar icon** — the light logo is packaged as a multi-size `fragd.ico` (16–256 px) and compiled
-  into the Windows executable as resource `101`; the host also sets both `WM_SETICON` sizes on its native
-  window so the taskbar, Alt+Tab and Explorer show the logo.
-- **Desktop popup (Windows)** — a borderless, rounded, topmost card at the bottom-right of the active screen
-  for each incoming request. It follows the supplied notification mockup: `FRAGD` wordmark top-left, a
-  drawn close cross top-right, bold sender name, `code · wants to send N file(s) · size`, file rows with
-  sizes, a dark **Decline** button with pink text and a steel-blue **Accept** button with dark text. It is
-  a native Win32 window (no WebView), so it works even when the app is minimized or behind a full-screen
-  app. Accepting opens the native folder picker first; closing the card leaves the request pending in the
-  app. A background timer closes the card if the request is handled in the app window.
+### Rate limits, bounds and privacy
 
-Things FRAGD deliberately does not do:
+- 2,000 files, 1 TiB/file, 4 TiB/transfer, 1 MiB signaling payload, 60 KB frames.
+- 5-second request cooldown at sender, relay and recipient; 12 pending incoming requests max.
+- 32 concurrent direct handshakes, 4,096 pending relay streams, 10,000 registered clients.
+- Noise XX (X25519 + ChaCha20-Poly1305 + BLAKE2s), Ed25519 identity, BLAKE3 file hashes.
+- Remote file names are sanitized to a single basename; nothing is written before Accept + folder choice.
 
-- It never sends files to a device that has not explicitly accepted the request.
-- It never lets a remote peer choose a path on your disk. Only file names and sizes cross the wire as
-  metadata; all paths are decided locally. Incoming names are confined to one sanitized path component
-  inside the folder you pick.
-- The desktop app never silently picks a destination: every **Accept** asks for a folder. The headless CLI
-  keeps the default `Downloads/FRAGD/<sender>-<short id>/` folder for non-interactive use unless
-  `--save-dir` is given.
-- It does not keep a background service. Closing the window stops the popup listener and the app cleanly.
+## Android
 
-### Running a relay for the internet
+The Android app is in `platforms/android/`:
 
-For machines on different networks, run `fragd-server` on a host both sides can reach:
+- Java `MainActivity` hosts a full-screen WebView with the same `web/` interface.
+- `window.__androidHost` exposes synchronous bridge methods (`command`, `poll`, `chooseFiles`,
+  `chooseFolder`, `openFolder`, `openFragdSite`, `appInfo`) backed by JNI in `crates/fragd-ffi/src/android.rs`.
+- **LAN mode is enabled by default** (the phone can discover or host the local relay). A multicast lock is
+  acquired for UDP broadcast discovery.
+- **Choose files** uses Android's document picker (multi-select), copies the selection into app cache, then
+  hands the local paths to the engine.
+- **Accept** saves received files into the app's Downloads folder:
+  `Android/data/org.fragd.app/files/Download/FRAGD`. Android scoped storage does not give raw filesystem
+  paths from a folder picker, so this folder is chosen automatically; the path is shown in the app.
+- Pull requests are welcome for a SAF/MediaStore-backed folder chooser and richer notification handling.
+
+Install the APK from the latest GitHub release, or build it yourself:
 
 ```sh
-fragd-server \
-  --bind 127.0.0.1:8787 \
-  --relay-bind 0.0.0.0:8788 \
-  --relay-public-host relay.example.com \
-  --relay-public-port 8788
+# Linux/macOS with Android SDK + NDK 27.2.12479018, JDK 17, Rust Android targets, cargo-ndk
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+bash scripts/build-android.sh
+# -> dist/fragd-0.1.0-android.apk
 ```
 
-- Terminate TLS for WebSockets at a reverse proxy (Caddy, nginx, etc.) and expose `wss://relay.example.com/ws`
-  on port 443. Forward it to `127.0.0.1:8787`. The WebSocket carries signed signaling/request metadata;
-  use `wss://` on untrusted networks so file names and device codes are not readable in transit.
-- Expose the relay TCP port `8788` directly (or via a TCP load balancer / `stream` block). Relay payloads
-  are already Noise ciphertext; the relay only matches two TCP streams by a random one-time 256-bit token
-  and copies bytes.
-- `GET /healthz` returns `ok` for monitoring.
-- Set `--relay-public-host` explicitly when behind a proxy. If omitted, the server advertises the host part
-  of the WebSocket request's `Host` header.
+The APK is signed with the standard debug keystore so it installs directly; replace the signing config
+before publishing to a store.
 
-For local development the defaults listen on `127.0.0.1:8787` and `127.0.0.1:8788` and the app defaults
-to `ws://127.0.0.1:8787/ws`.
+## Packages and releases
+
+The GitHub Actions workflow `.github/workflows/release.yml` builds every package on a tag `v*` and attaches
+them to a GitHub Release:
+
+| Package | File | Built by |
+| --- | --- | --- |
+| Windows portable | `fragd-<ver>-windows-portable-x64.zip` (exe + DLL + `web/`) | `scripts/package-windows.ps1` |
+| Windows installer | `fragd-<ver>-windows-setup-x64.exe` (Inno Setup) | `packaging/windows/fragd.iss` |
+| Debian / Ubuntu | `fragd_<ver>_amd64.deb` | `packaging/linux/build-deb.sh` |
+| Portable Linux | `fragd-<ver>-linux-x86_64.AppImage` | `packaging/linux/build-appimage.sh` |
+| Flatpak bundle | `fragd-<ver>-linux-x86_64.flatpak` | `packaging/flatpak/org.fragd.FRAGD.yml` |
+| Android | `fragd-<ver>-android.apk` (arm64-v8a, armeabi-v7a, x86_64) | `scripts/build-android.sh` |
+
+Install examples:
+
+```sh
+sudo apt install ./fragd_0.1.0_amd64.deb
+chmod +x fragd-0.1.0-linux-x86_64.AppImage && ./fragd-0.1.0-linux-x86_64.AppImage
+flatpak install --user ./fragd-0.1.0-linux-x86_64.flatpak
+adb install fragd-0.1.0-android.apk
+```
+
+Notes:
+- The AppImage is portable but uses the system GTK 3 / WebKitGTK 4.1 libraries (most desktop distros
+  already have them), since a system WebView is the point.
+- The `.deb` depends on `libgtk-3-0`/`libgtk-3-0t64` and `libwebkit2gtk-4.1-0` (or `4.0`).
+- The Flatpak uses `org.gnome.Platform//46` and bundles `zenity`/`xdg-open` from the build host for its
+  folder chooser and open-folder action; network access and home filesystem access are granted in
+  `finish-args` because LAN discovery and user-chosen save folders require them.
+- Build Windows packages locally with `powershell -File scripts\package-windows.ps1 -Version 0.1.0`
+  (requires Inno Setup 7 or 6 for the installer step).
+
+## Manual relay mode (optional)
+
+LAN mode is the default. The standalone relay and remote/server modes remain available for advanced setups,
+tests, or networks where broadcast discovery is blocked:
+
+```powershell
+# Start a relay somewhere on the LAN
+.\target\release\fragd-server.exe --bind 0.0.0.0:8787 --relay-bind 0.0.0.0:8788
+
+# Point clients at it explicitly (this disables LAN auto-discovery)
+.\build\desktop\Release\fragd.exe --server ws://192.168.1.20:8787/ws
+```
+
+For internet use, put WebSocket signaling behind TLS (Caddy/nginx → `wss://relay.example.com/ws`), expose
+the relay TCP port, run as an unprivileged service, and set `--relay-public-host`/`--relay-public-port`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PROTOCOL.md](docs/PROTOCOL.md) and
+[docs/SECURITY.md](docs/SECURITY.md).
 
 ## Configuration
 
-Desktop app flags (environment variables in parentheses):
+Desktop flags (environment variables in parentheses):
 
 | Setting | Meaning |
 | --- | --- |
-| `--server <url>` (`FRAGD_SERVER_URL`) | Relay signaling URL, `ws://...` or `wss://...`. Default `ws://127.0.0.1:8787/ws`. |
-| `--home <dir>` (`FRAGD_HOME`) | Folder holding `identity.json`. Default `%APPDATA%\FRAGD` on Windows, `~/Library/Application Support/FRAGD` on macOS, `~/.local/share/FRAGD` on Linux. |
-| `--name <name>` (`FRAGD_DEVICE_NAME`) | Friendly device name signed into transfer requests. Defaults to the hostname. |
-| `FRAGD_ANNOUNCE_ADDR` | Optional extra IP address to advertise as a direct-connect candidate (for example a manually forwarded public address). |
-| `FRAGD_FORCE_RELAY=1` | Skip LAN candidates and always use the encrypted relay. Useful on restrictive networks and for diagnostics. |
-| `FRAGD_WEB_DIR` | Override the web interface folder (the app otherwise uses `web/` next to the executable). |
+| default / `--local` | LAN mode: automatic local relay discovery/hosting on UDP `8789`, TCP `8787`/`8788`. |
+| `--server <url>` (`FRAGD_SERVER_URL`) | Manual relay URL (`ws://` or `wss://`); disables LAN mode. |
+| `--home <dir>` (`FRAGD_HOME`) | Folder holding `identity.json` and `shortcuts.json`. Default `%APPDATA%\FRAGD`, `~/Library/Application Support/FRAGD`, `~/.local/share/FRAGD`. |
+| `--name <name>` (`FRAGD_DEVICE_NAME`) | Device name shown to peers. Defaults to the hostname (or `Build.MODEL` on Android). |
+| `FRAGD_ANNOUNCE_ADDR` | Extra IP address advertised as a direct-connect candidate. |
+| `FRAGD_FORCE_RELAY=1` | Skip LAN candidates and always use the relay path. |
+| `FRAGD_WEB_DIR` | Override the web interface folder. |
 | `--debug` | Enable WebView developer tools. |
 
 Headless client (`target/release/fragd`):
 
 ```text
 fragd id   [--home DIR]
-fragd recv [--home DIR] [--server URL] [--name NAME] [--save-dir DIR] [--yes]
-fragd send [--home DIR] [--server URL] [--name NAME] <device-code> <file>...
+fragd recv [--home DIR] [--local | --server URL] [--name NAME] [--save-dir DIR] [--yes]
+fragd send [--home DIR] [--local | --server URL] [--name NAME] <device-code> <file>...
 ```
 
-`fragd recv` prompts before accepting unless `--yes` is passed. The CLI uses the same engine and protocol
-as the desktop app, which makes it handy for scripts and diagnostics.
+Without `--server`/`FRAGD_SERVER_URL`, the CLI also uses LAN mode; `--local` forces it.
 
 ## Architecture
 
-FRAGD is split along strict ownership lines so no language does another's job:
-
 | Language | Where | Responsibility |
 | --- | --- | --- |
-| **Rust** | `crates/fragd-proto`, `crates/fragd-core`, `crates/fragd-server`, `crates/fragd-ffi` | Identity and keys, device codes, signed envelopes, Noise handshakes, direct/relay connection racing, streaming transfer protocol, checksums, state machine, WebSocket signaling, relay server, C ABI. |
-| **C** | `native/bridge` | Stable C ABI boundary and a small thread-safe event queue. Turns asynchronous engine callbacks into pollable JSON events and owns allocation rules across the Rust/native boundary. No networking or policy. |
-| **C++** | `apps/desktop` | Native host: window and system WebView, sync JSON bindings for the UI, native file/folder pickers, topmost incoming-request popup, opening the save folder, configuration/env handling. Uses the header-only `webview` library; no Electron or Node runtime. |
-| **JavaScript** | `web/app.js` | UI state, input validation, rendering snapshots, file selection list, user actions, polling for change hints. Vanilla JS, no framework, no bundler, no npm dependencies. |
-| **HTML** | `web/index.html` | Semantic single-screen layout: device code, send form, transfer list. |
-| **CSS** | `web/styles.css` | Dark visual system following the provided mockup and the Lagu palette: bundled Inter Variable (`web/fonts/`), centered code, rounded send bar, large colored latest-transfer cards (12 muted colors, 14 px radius), compact right-click editor, flat transfer rows. No gradients, no decorative animation, no marketing copy. |
+| **Rust** | `crates/fragd-proto`, `fragd-core`, `fragd-server`, `fragd-ffi` | Identity, signed envelopes, Noise XX transport, file protocol, state actor, LAN discovery/embedded relay, relay server, C ABI and Android JNI. |
+| **C** | `native/bridge` | Stable C ABI boundary and thread-safe event queue for the desktop host. Allocator ownership rules across the DLL boundary. |
+| **C++** | `apps/desktop` | Native desktop window + system WebView, JSON bindings, file/folder pickers, topmost notification popup, icon/logo/site action, configuration and env. |
+| **Java** | `platforms/android` | Android WebView host, synchronous JS bridge, system document picker, app Downloads folder, JNI calls into the Rust library, launcher icons. |
+| **JavaScript** | `web/app.js` | UI state, validation, Latest Transfers cards, right-click card editor, host abstraction for desktop and Android, safe DOM rendering. |
+| **HTML/CSS** | `web/index.html`, `web/styles.css` | Single-screen dark interface, Inter Variable bundled, centered code, rounded send bar, colored cards, responsive phone layout. |
 
 ```
-web/ (HTML + CSS + JS)  ──►  C++ host (WebView, dialogs)  ──►  C bridge (queue, ownership)
-                                                                    │ C ABI
-                                                                    ▼
-                                                       Rust core (engine)
-                                                       │                │
-                                              direct TCP + Noise    WebSocket signaling
-                                              (LAN / reachable)          │
-                                              relay TCP + Noise     fragd-server
+web/ (HTML/CSS/JS + Inter + logos)
+   ├─ desktop: C++ WebView host ── C bridge ── Rust core (libfragd_core) ── LAN discovery + embedded relay
+   └─ Android: Java WebView + JNI ───────────── Rust core (libfragd_core.so) ── LAN discovery + embedded relay
 ```
 
-The Rust engine is UI-agnostic. It runs on its own thread with a small Tokio runtime and exposes an
-immutable JSON snapshot plus change notifications. The C++ host polls queued notifications and exposes two
-tiny bindings to JavaScript: `__hostCommand(json)` and `__hostPoll()`. The UI fetches a fresh snapshot when
-notified. File dialogs and OS actions stay in C++ and are called through separate bindings.
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for decisions, failure handling and tradeoffs, and
-[docs/PROTOCOL.md](docs/PROTOCOL.md) for message/frame formats.
-
-### Why these choices
-
-- **No Electron.** A native system WebView plus a 3 MB Rust core DLL keeps the installed footprint and
-  memory use far below a bundled browser runtime. The UI is plain files served from next to the executable.
-- **Rust only where it matters.** Networking, cryptography, streaming and state live in one memory-safe
-  engine that can be unit tested, fuzzed and reused from headless clients, desktop hosts and future mobile
-  hosts.
-- **C and C++ are real, not ceremonial.** C provides the ABI/queue boundary; C++ owns native windowing and
-  file pickers. The JavaScript layer never touches sockets, keys or filesystem paths except paths returned
-  by native dialogs.
-- **Custom slim protocol instead of WebRTC/QUIC stacks.** Signaling is a small JSON-over-WebSocket protocol;
-  file bytes flow over TCP protected by Noise XX. That keeps dependencies and binary size low and makes the
-  relay fallback trivial to self-host. The cost is no ICE/STUN/UPnP hole punching (see limitations).
-- **No account system.** Identity is a local Ed25519 key pair; the six-character code is a fingerprint of
-  that key. There is nothing to sign up for and no server-side database.
-
-## Platforms and mobile
-
-| Platform | Host | Status |
-| --- | --- | --- |
-| Windows 10/11 x64 | C++ + WebView2 | Built and tested end to end (dark native window, topmost incoming-request popup, chooser-on-Accept, direct/relay transfers, reconnect, clean exit). |
-| Linux | C++ + GTK3/WebKitGTK | CMake target and platform pickers included; requires `libgtk-3-dev` and `webkit2gtk-4.1` (or `4.0`). Not built in this environment. The outgoing native popup is currently Windows-only; requests still appear in the app window. |
-| macOS | C++ + WKWebView | CMake target, app bundle settings and `osascript` pickers included. Not built in this environment. The outgoing native popup is currently Windows-only. |
-| Android | Planned native WebView host | Not included. Reuse the Rust engine compiled for Android ABIs and the same `web/` UI behind a thin JNI/WebView bridge. |
-| iOS | Planned WKWebView host | Not included. Reuse the Rust engine as a static library/xcframework and the same `web/` UI behind a thin Swift bridge. |
-
-The boundary is intentionally mobile-ready: the engine has no OS-GUI dependency, exposes a plain C ABI,
-and the interface is responsive and expects only a few host functions (`command`, `poll`, file picker,
-folder picker, open folder). A mobile host must replace the desktop pickers with platform document pickers
-and keep the same explicit-accept state machine (including choosing a destination on Accept).
-
-### Building on Linux
-
-```sh
-sudo apt-get install -y build-essential cmake pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
-# Debian/Ubuntu releases that only ship WebKitGTK 4.0: install libwebkit2gtk-4.0-dev instead.
-cargo build --release -p fragd-server -p fragd-cli
-cmake -S apps/desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release
-cmake --build build/desktop --parallel
-./build/desktop/fragd
-```
-
-On Linux, choose files uses `zenity` or falls back to `kdialog`; opening the received folder uses `xdg-open`.
-
-### Building on macOS
-
-```sh
-cargo build --release -p fragd-server -p fragd-cli
-cmake -S apps/desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release
-cmake --build build/desktop --parallel
-open build/desktop/FRAGD.app
-```
-
-The picker uses `osascript`; opening a folder uses `open`.
+`crates/fragd-core/src/local.rs` owns LAN behavior: UDP discovery probes (`FRAGD_DISCOVER_V1` on port 8789),
+relay replies (`FRAGD_RELAY_V1 <ws> <relay>`), starting the embedded `fragd-server` on ports 8787/8788, and
+re-election after a disconnect. `fragd-server` remains a standalone binary for manual/remote deployments.
 
 ## Security model in brief
 
-- **Identity.** Each device generates a long-term Ed25519 key once and stores it locally with owner-only
-  permissions on Unix. The public code is six base36 characters derived from BLAKE3 of the public key.
-- **Registration.** The relay issues a random challenge. The device signs it with its identity key, binding
-  its X25519 Noise static key. The relay checks the proof; it never learns private keys.
-- **Consent.** A transfer request is a signed envelope containing sender identity, recipient code, file
-  names, sizes and total size. The recipient verifies the signature, code and freshness before showing the
-  request. No connection is accepted and no destination directory is touched until the local user accepts.
-- **End-to-end encryption.** Files move over `Noise_XX_25519_ChaChaPoly_BLAKE2s`. Both sides prove their
-  identity; each side also verifies that the peer's static key is signed by the Ed25519 identity whose
-  fingerprint equals the expected six-character code. This holds on direct and relay paths.
-- **Integrity.** Every file is chunked (56 KiB), encrypted per frame, hashed with BLAKE3, acknowledged file by
-  file, and written to a temporary `.part` file that is renamed only after verification. Partial files are
-  removed on failure or cancellation.
-- **Relay blindness.** The relay only sees registration metadata and opaque signaling payloads, then pairs
-  relay TCP streams by random one-time tokens and copies bytes. It has no transfer keys.
-- **Bounded inputs.** Message size, file count (2,000), per-file size (1 TiB), total size (4 TiB), candidate
-  count, forwarding rate, clients, relay pending streams, handshake concurrency and name length are checked.
-  Remote names are reduced to sanitized basenames.
-- **Anti-spam limits.** Outgoing, relay and recipient rate limits of one request per five seconds; at most 12
-  pending incoming requests held for approval; 32 concurrent direct handshakes; 4,096 pending relay streams;
-  10,000 registered clients by default.
+- Local network only by default; no public server or internet dependency.
+- Ed25519 identity; six-character code derived from the identity key and checked on registration, request
+  envelopes and Noise handshakes.
+- Noise XX (X25519, ChaCha20-Poly1305, BLAKE2s) on direct and relay paths; Ed25519-signed static key binding.
+- Signed transfer requests; explicit Accept on the recipient; native folder chooser on desktop.
+- No path from remote peers is trusted: filenames are sanitized and confined to the chosen folder; temp
+  files are removed on failure/cancel.
+- Request rate limiting (5 s) at three layers; caps for pending requests, handshakes, relay streams and
+  clients.
+- The desktop app icon is embedded as resource 101; the logo button opens only `https://fragd.org`.
 
-Known limits are documented in [docs/SECURITY.md](docs/SECURITY.md), including the short-code trust
-tradeoff, WebSocket metadata privacy, and the absence of NAT hole punching.
+Known limits — short-code collision grinding by a malicious relay, no independent audit, LAN discovery can
+be blocked by client isolation, AppImage/Flatpak rely on system WebKitGTK, Android folder choice is limited
+to the app Downloads folder — are documented in [docs/SECURITY.md](docs/SECURITY.md) and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Tests
+## Tests and CI
 
 ```sh
-cargo test --workspace
+cargo test --workspace          # 21 tests
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The suite (20 tests) covers:
+Coverage includes protocol signing/tamper rejection, registration-proof code/identity/nonce binding,
+Noise handshake wrong-code rejection, direct and relay transfers, consent gating, multi-chunk/binary/empty
+files, BLAKE3 verification, decline/cancel/offline, destination folders, outgoing 5-second cooldown,
+persistent device code, Latest Transfers card naming/platform/random color/Inter/edit validation/removal,
+and **LAN mode discovering/hosting a relay and transferring without a manual server**.
 
-- protocol signing/tamper detection, code format, relay preamble round trips;
-- name sanitization and path confinement;
-- Noise handshake success and rejection when the peer does not match the expected code;
-- end-to-end transfers through real engine instances and a real server: direct path with consent gating,
-  multi-chunk/binary/empty files, BLAKE3 verification, no partial files left behind;
-- relay fallback with direct disabled;
-- default per-transfer destination folders;
-- persistent device code and transfer cards across restarts, real peer name/platform learned on completion,
-  random initial card color, Inter default font, right-click edits (name/color/font), invalid color/font
-  sanitization, card removal;
-- outgoing request cooldown (a second immediate request is rejected and never reaches the recipient);
-- registration proof binding: a signed hello cannot be reused for another code, another identity, or another
-  nonce;
-- decline, cancellation, dismissal, offline errors and invalid command notices.
-
-`cargo clippy --workspace --all-targets` is clean.
+`.github/workflows/release.yml` builds Windows portable + installer, `.deb`, `.AppImage`, `.flatpak` and the
+Android APK (arm64-v8a, armeabi-v7a, x86_64) and publishes them to the GitHub release on tag `v*`.
+`.github/workflows/ci.yml` runs Rust tests/clippy and desktop builds on Windows/Linux/macOS.
 
 ## Repository layout
 
 ```
-crates/
-  fragd-proto/     shared identity rules, signatures, wire types, relay preamble
-  fragd-core/      UI-agnostic transfer engine (identity, transport, WS client, state actor)
-  fragd-server/    rendezvous + blind relay server binary/library
-  fragd-ffi/       C ABI shared library (fragd_core.dll / .so / .dylib)
-  fragd-cli/       headless `fragd` client
-native/bridge/     C bridge (header + implementation, thread-safe event queue)
-apps/desktop/      C++ WebView host, CMake build and assets/ (fragd.ico + logo PNGs)
-web/               index.html, styles.css, app.js (no build step)
-  assets/          light/dark logo PNGs + fragd.ico
-  fonts/           Inter Variable woff2 files + SIL OFL license
-third_party/       vendored webview + WebView2 headers and licenses
-docs/              architecture, protocol, security notes, screenshots
-scripts/           build helpers
-.github/workflows/ CI matrix definition
+crates/                 Rust protocol, core engine, relay server, C ABI/JNI, CLI
+native/bridge/          C bridge for the desktop host
+apps/desktop/           C++ WebView host, CMake, fragd.ico/rc and logo PNGs
+platforms/android/      Android Gradle project, Java WebView host, launcher icons
+web/                    index.html, styles.css, app.js, Inter fonts, logo assets
+packaging/              Windows Inno Setup, Linux .deb/AppImage scripts, Flatpak manifest, icons
+scripts/                Build/package helpers (Windows, Linux, macOS, Android)
+docs/                   ARCHITECTURE, PROTOCOL, SECURITY, screenshots
+third_party/            vendored webview + WebView2 headers, notices
 ```
 
 ## License
 
 MIT © 2026 Zeax. Third-party notices are in [third_party/NOTICE.md](third_party/NOTICE.md). The bundled
 Inter Variable font files in `web/fonts/` are licensed under the SIL Open Font License; see
-`web/fonts/INTER-LICENSE.txt`.
+`web/fonts/INTER-LICENSE.txt`. Logos and branding are Zeax's own assets.

@@ -132,6 +132,30 @@ sanitization, escaped UI rendering) held. The following abuse/robustness gaps we
 Residual risks that are design-level rather than bugs remain documented below (short-code grinding by a
 malicious relay, active relay availability/metadata, no NAT traversal, local compromise).
 
+## Local LAN mode
+
+The default desktop and Android mode is LAN-only: UDP discovery on 8789, embedded relay on TCP 8787/8788 in
+one of the participating apps. Consequences:
+
+- No public IP, DNS, TLS certificate or internet relay is required; the relay is reachable only from the
+  local network interfaces. LAN traffic does not leave the network.
+- Anyone on the same LAN can still reach the discovery/WS/relay ports while a host is active. Registration,
+  signed requests, Noise peer authentication, explicit Accept, rate limits and request caps remain in force
+  exactly as in remote mode. A hostile LAN device cannot write files without Accept.
+- A hostile LAN device can send discovery replies; clients simply connect to the first valid reply and then
+  enforce normal registration and handshake authentication. Wrong relays cannot forge peers or decrypt data.
+- UDP broadcast may be filtered on guest/client-isolated networks. If no relay answers, the app hosts one;
+  if the network blocks all peer TCP too, transfers cannot happen until a reachable relay is supplied via
+  `--server`.
+- If the hosting device sleeps or closes, connected peers disconnect; waiting/pending requests fail and
+  active transfers abort. Reconnecting instances re-run discovery and elect a new host.
+- The relay TCP port has no relay-token authentication yet (the token is chosen by the recipient). On a
+  trusted home LAN this is an acceptable local-only tradeoff; before exposing the relay to the internet,
+  add server-issued relay tokens and per-IP limits as noted above.
+- On Android, received files are written only to the app-specific external Downloads folder
+  (`Android/data/org.fragd.app/files/Download/FRAGD`); the system document picker is used for outgoing files
+  and selected files are copied to app cache first. No broad storage permission is requested.
+
 ## Trust assumptions and known limitations
 
 1. **Six-character code is a short fingerprint (about 31 bits).** The handshake binds the code to the peer's

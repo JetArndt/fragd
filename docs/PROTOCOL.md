@@ -217,6 +217,20 @@ decision time is not limited.
 File names in the envelope are metadata/display names only. They never contain paths, and the receiver
 sanitizes them again before creating any file.
 
+## LAN discovery (local mode)
+
+Local mode is a convenience layer in front of the same WebSocket signaling protocol:
+
+- UDP port `8789`. Clients send `FRAGD_DISCOVER_V1` to `255.255.255.255`, each non-loopback IPv4 interface's
+  subnet broadcast address, and `127.0.0.1` (useful when several apps run on one machine).
+- The relay host listens on `0.0.0.0:8789` and replies unicast:
+  `FRAGD_RELAY_V1 <ws_port> <relay_port>` (normally `FRAGD_RELAY_V1 8787 8788`).
+- The client connects to `ws://<reply-source-ip>:<ws_port>/ws` and then follows the normal registration
+  and signaling protocol above. The embedded relay uses the standard server ports 8787 (WebSocket) and
+  8788 (relay TCP); if they are occupied, the instance that cannot bind waits for discovery instead.
+- Discovery replies are unauthenticated hints only: peer authentication still happens through registration
+  and the Noise handshake, so a forged reply cannot impersonate a peer or decrypt traffic.
+
 ## Relay transport
 
 The relay TCP endpoint is advertised in `welcome`. A client connects and immediately writes a fixed 38-byte
