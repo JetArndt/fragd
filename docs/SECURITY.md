@@ -134,21 +134,25 @@ malicious relay, active relay availability/metadata, no NAT traversal, local com
 
 ## Local LAN mode
 
-The default desktop and Android mode is LAN-only: UDP discovery on 8789, embedded relay on TCP 8787/8788 in
-one of the participating apps. Consequences:
+The default desktop and Android mode is LAN-only: UDP discovery on 8789 with a TCP port 8787 `/24` scan
+fallback, and an embedded relay on TCP 8787/8788 hosted by a PC. Android is client-only
+(`local_allow_host = false`) and never hosts a relay. Consequences:
 
 - No public IP, DNS, TLS certificate or internet relay is required; the relay is reachable only from the
   local network interfaces. LAN traffic does not leave the network.
 - Anyone on the same LAN can still reach the discovery/WS/relay ports while a host is active. Registration,
   signed requests, Noise peer authentication, explicit Accept, rate limits and request caps remain in force
   exactly as in remote mode. A hostile LAN device cannot write files without Accept.
-- A hostile LAN device can send discovery replies; clients simply connect to the first valid reply and then
-  enforce normal registration and handshake authentication. Wrong relays cannot forge peers or decrypt data.
-- UDP broadcast may be filtered on guest/client-isolated networks. If no relay answers, the app hosts one;
-  if the network blocks all peer TCP too, transfers cannot happen until a reachable relay is supplied via
-  `--server`.
-- If the hosting device sleeps or closes, connected peers disconnect; waiting/pending requests fail and
-  active transfers abort. Reconnecting instances re-run discovery and elect a new host.
+- A hostile LAN device can send discovery replies or answer the `/healthz` scan probe; clients simply
+  connect to the first valid reply and then enforce normal registration and handshake authentication.
+  Wrong relays cannot forge peers or decrypt data. The subnet scan only sends `GET /healthz` to port 8787
+  on local addresses; it does not transmit file data or credentials.
+- UDP broadcast may be filtered on guest/client-isolated networks; the `/24` health scan covers broadcast
+  filtering on a normal subnet. If the network blocks all peer TCP too (client isolation/VLANs), transfers
+  cannot happen until a reachable relay is supplied via `--server`.
+- If the hosting PC sleeps or closes, connected peers disconnect; waiting/pending requests fail and active
+  transfers abort. Reconnecting PC instances re-run discovery and elect a new host; Android clients keep
+  retrying until a PC host is found.
 - The relay TCP port has no relay-token authentication yet (the token is chosen by the recipient). On a
   trusted home LAN this is an acceptable local-only tradeoff; before exposing the relay to the internet,
   add server-issued relay tokens and per-IP limits as noted above.

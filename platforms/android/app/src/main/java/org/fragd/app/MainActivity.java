@@ -32,8 +32,10 @@ import java.util.concurrent.TimeUnit;
 /**
  * Android host for the shared FRAGD web interface.
  *
- * The Rust engine runs in LAN mode: it either finds an existing local relay or
- * hosts one itself. This activity only supplies the WebView, a synchronous JS
+ * The Rust engine runs in LAN mode as a client-only device: it finds the FRAGD
+ * relay hosted by a PC on the same Wi-Fi/LAN and joins it. A phone never hosts
+ * its own relay, so a PC and phone on the same network always share one
+ * signaling channel. This activity only supplies the WebView, a synchronous JS
  * bridge (backed by JNI), the system document picker, and an app-private
  * Downloads folder for received files.
  */
@@ -65,6 +67,9 @@ public class MainActivity extends Activity {
             config.put("data_dir", dataDir.getAbsolutePath());
             config.put("server_url", "");
             config.put("local", true);
+            // Phones join the relay hosted by a PC on the LAN; they never
+            // create a second relay of their own.
+            config.put("local_allow_host", false);
             String model = Build.MODEL == null ? "" : Build.MODEL.trim();
             config.put("device_name", model.isEmpty() ? "Android device" : model);
             config.put("default_save_dir", downloadDir.getAbsolutePath());

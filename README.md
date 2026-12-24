@@ -51,18 +51,25 @@ SHA-256 checksums are in `SHA256SUMS.txt` on the release page.
 
 There is no server to configure and nothing is exposed to the internet.
 
-1. The first FRAGD instance on the LAN probes for an existing local relay via UDP broadcast on port `8789`.
-2. If none answers, it starts an **embedded relay** inside the app on TCP `8787` (signaling) and `8788`
-   (relay) and answers discovery probes.
-3. Later devices find that relay automatically and register their locally generated device code.
-4. When a transfer is accepted, file bytes try a direct encrypted TCP connection first and fall back to the
+1. A FRAGD instance on the LAN asks for an existing local relay via UDP broadcast on port `8789`. If
+   broadcast is blocked (common on Android and some Wi-Fi networks), it also probes port `8787` across its
+   local IPv4 `/24` and recognizes a FRAGD host by its `/healthz` response (`ok fragd-relay`).
+2. If no relay answers, a **PC** starts an **embedded relay** inside the app on TCP `8787` (signaling) and
+   `8788` (relay) and answers discovery probes.
+3. **Android phones are client-only:** they join the relay hosted by a PC on the same Wi-Fi/LAN and never
+   start a second relay of their own. Open FRAGD on the PC and leave it running; the phone connects
+   automatically (and keeps retrying if the PC starts later).
+4. Other PCs find the relay automatically too, and every device registers its locally generated device
+   code on that one relay, so PC and phone can send to each other.
+5. When a transfer is accepted, file bytes try a direct encrypted TCP connection first and fall back to the
    LAN relay if needed.
-5. If the host closes, reconnecting devices elect a new host automatically.
+6. If the host PC closes, reconnecting devices elect a new PC host automatically.
 
-Only LAN addresses are used. On Windows, allow FRAGD on **private networks** in the firewall prompt; on
-Android, grant local-network permissions (normal install permissions, no runtime dialog on most devices).
-Guest/office Wi-Fi with client isolation can block discovery/direct traffic; in that case use manual relay
-mode (below) or a network without isolation.
+Only LAN addresses are used, and both devices must be on the same local network (same subnet for the scan
+fallback). On Windows, allow FRAGD on **private networks** in the firewall prompt. A phone shows
+`No FRAGD host found on this network. Open FRAGD on a PC.` while waiting for the PC host. Guest/office Wi-Fi
+with client isolation can block discovery/direct traffic; in that case use manual relay mode (below) or a
+network without isolation.
 
 ## Quick start (Windows, local)
 
@@ -133,8 +140,10 @@ The Android app is in `platforms/android/`:
 - Java `MainActivity` hosts a full-screen WebView with the same `web/` interface.
 - `window.__androidHost` exposes synchronous bridge methods (`command`, `poll`, `chooseFiles`,
   `chooseFolder`, `openFolder`, `openGitHub`, `appInfo`) backed by JNI in `crates/fragd-ffi/src/android.rs`.
-- **LAN mode is enabled by default** (the phone can discover or host the local relay). A multicast lock is
-  acquired for UDP broadcast discovery.
+- **LAN mode is enabled by default and the phone is client-only:** it discovers the relay hosted by a PC on
+  the same LAN (UDP broadcast plus a `/24` TCP health probe fallback) and joins it. It never hosts its own
+  relay, so PC and phone always share the same signaling channel. A multicast lock is acquired for UDP
+  broadcast discovery.
 - **Choose files** uses Android's document picker (multi-select), copies the selection into app cache, then
   hands the local paths to the engine.
 - **Accept** saves received files into the app's Downloads folder:
@@ -283,7 +292,8 @@ Coverage includes protocol signing/tamper rejection, registration-proof code/ide
 Noise handshake wrong-code rejection, direct and relay transfers, consent gating, multi-chunk/binary/empty
 files, BLAKE3 verification, decline/cancel/offline, destination folders, outgoing 5-second cooldown,
 persistent device code, Latest Transfers card naming/platform/random color/Inter/edit validation/removal,
-and **LAN mode discovering/hosting a relay and transferring without a manual server**.
+and **LAN mode with a PC hosting the embedded relay, a client-only phone-like device joining it via
+discovery, bidirectional transfers, the `/healthz` scan probe, and no-host behavior**.
 
 `.github/workflows/release.yml` builds Windows portable + installer, `.deb`, `.AppImage`, `.flatpak` and the
 Android APK (arm64-v8a, armeabi-v7a, x86_64) and publishes them to the GitHub release on tag `v*`.

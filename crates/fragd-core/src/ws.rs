@@ -39,6 +39,7 @@ pub async fn run_ws_loop(
     identity: Identity,
     url: String,
     local: bool,
+    local_allow_host: bool,
     events: mpsc::UnboundedSender<WsEvent>,
 ) {
     let mut backoff = Duration::from_millis(500);
@@ -48,7 +49,7 @@ pub async fn run_ws_loop(
             return;
         }
         let current_url = if local {
-            match resolve_local_relay(&mut local_host).await {
+            match resolve_local_relay(&mut local_host, local_allow_host).await {
                 Ok(resolved) => resolved,
                 Err(message) => {
                     if events

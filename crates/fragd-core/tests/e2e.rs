@@ -35,13 +35,14 @@ fn spawn_engine(root: &Path, name: &str, url: &str, force_relay: bool) -> TestEn
         default_save_dir: Some(root.join(format!("default-downloads-{name}"))),
         force_relay,
         local: false,
+        local_allow_host: true,
     };
     let engine = EngineHandle::spawn(config, Arc::new(|| {})).expect("spawn engine");
     let code = engine.code().to_string();
     TestEngine { engine, code }
 }
 
-fn spawn_local_engine(root: &Path, name: &str, force_relay: bool) -> TestEngine {
+fn spawn_local_engine(root: &Path, name: &str, force_relay: bool, allow_host: bool) -> TestEngine {
     let config = EngineConfig {
         data_dir: root.join(format!("local-home-{name}")),
         server_url: String::new(),
@@ -50,6 +51,7 @@ fn spawn_local_engine(root: &Path, name: &str, force_relay: bool) -> TestEngine 
         default_save_dir: Some(root.join(format!("local-downloads-{name}"))),
         force_relay,
         local: true,
+        local_allow_host: allow_host,
     };
     let engine = EngineHandle::spawn(config, Arc::new(|| {})).expect("spawn local engine");
     let code = engine.code().to_string();
@@ -690,23 +692,35 @@ async fn device_code_and_pc_shortcuts_survive_a_restart() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn local_lan_mode_discovers_hosts_and_transfers_without_a_manual_server() {
     let root = tempfile::tempdir().unwrap();
-    let sender = spawn_local_engine(root.path(), "LocalSender", false);
-    let receiver = spawn_local_engine(root.path(), "LocalReceiver", false);
-    wait_for(&sender.engine, 12, "local sender online", |s| {
+    // A PC on the LAN hosts the embedded relay.
+    let sender = spawn_local_engine(root.path(), "LocalSender", false, true);
+    wait_for(&sender.engine, 12, "local host online", |s| {
         s["connection"]["state"] == "online"
     })
     .await;
-    wait_for(&receiver.engine, 12, "local receiver online", |s| {
+
+    // A phone-like client never hosts a relay; it discovers and joins the PC.
+    let receiver = spawn_local_engine(root.path(), "LocalReceiver", false, false);
+    wait_for(&receiver.engine, 12, "local client online", |s| {
         s["connection"]["state"] == "online"
     })
     .await;
     assert_ne!(sender.code, receiver.code);
+
+    // The subnet scan fallback recognizes the host through /healthz.
+    assert!(
+        fragd_core::local::probe_relay_http(std::net::Ipv4Addr::LOCALHOST)
+            .await
+            .is_some(),
+        "embedded host must answer the LAN scan health probe"
+    );
 
     let input = root.path().join("local-lan.txt");
     fs::write(&input, b"local network transfer").unwrap();
     let out_dir = root.path().join("local-output");
     fs::create_dir_all(&out_dir).unwrap();
 
+    // PC -> phone.
     sender
         .engine
         .send(UiCommand::SendRequest {
@@ -752,6 +766,106 @@ async fn local_lan_mode_discovers_hosts_and_transfers_without_a_manual_server() 
         fs::read(out_dir.join("local-lan.txt")).unwrap(),
         b"local network transfer"
     );
+
+    // Phone -> PC.
+    let reply = root.path().join("local-reply.txt");
+    fs::write(&reply, b"reply from client").unwrap();
+    let reply_dir = root.path().join("local-reply-output");
+    fs::create_dir_all(&reply_dir).unwrap();
+    receiver
+        .engine
+        .send(UiCommand::SendRequest {
+            to: sender.code.clone(),
+            files: vec![reply],
+        })
+        .unwrap();
+    let sent = wait_for(&receiver.engine, 8, "local client request waiting", |s| {
+        s["transfers"].as_array().is_some_and(|list| {
+            list.iter().any(|item| {
+                item["state"] == "waiting"
+                    && item["peer_code"].as_str() == Some(sender.code.as_str())
+            })
+        })
+    })
+    .await;
+    let reply_id = sent["transfers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| {
+            item["state"] == "waiting" && item["peer_code"].as_str() == Some(sender.code.as_str())
+        })
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    wait_for(&sender.engine, 8, "local host request incoming", |s| {
+        has_transfer(s, &reply_id, "incoming")
+    })
+    .await;
+    sender
+        .engine
+        .send(UiCommand::RespondRequest {
+            request_id: reply_id.clone(),
+            accept: true,
+            save_dir: Some(reply_dir.clone()),
+        })
+        .unwrap();
+    let (done_client, done_host) = tokio::join!(
+        wait_for(&receiver.engine, 20, "local client completed", |s| {
+            has_transfer(s, &reply_id, "completed")
+        }),
+        wait_for(&sender.engine, 20, "local host completed", |s| {
+            has_transfer(s, &reply_id, "completed")
+        })
+    );
+    assert!(matches!(
+        transfer(&done_client, &reply_id)["route"].as_str(),
+        Some("direct") | Some("relay")
+    ));
+    assert!(matches!(
+        transfer(&done_host, &reply_id)["route"].as_str(),
+        Some("direct") | Some("relay")
+    ));
+    assert_eq!(
+        fs::read(reply_dir.join("local-reply.txt")).unwrap(),
+        b"reply from client"
+    );
+
+    // With no PC host around, a client-only device reports the missing host
+    // and does not start its own relay.
+    drop(receiver);
+    drop(sender);
+    let port = fragd_core::local::LOCAL_WS_PORT;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        match std::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, port)) {
+            Ok(listener) => {
+                drop(listener);
+                break;
+            }
+            Err(_) if std::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(error) => panic!("host relay port was not released: {error}"),
+        }
+    }
+    let phone = spawn_local_engine(root.path(), "LocalPhoneOnly", false, false);
+    wait_for(&phone.engine, 14, "client-only reports no host", |s| {
+        s["connection"]["state"] == "offline"
+            && s["connection"]["error"]
+                .as_str()
+                .map(|error| error.contains("FRAGD host"))
+                .unwrap_or(false)
+    })
+    .await;
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, port));
+    assert!(
+        listener.is_ok(),
+        "a client-only device must not host the local relay"
+    );
+    drop(listener);
+    drop(phone);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

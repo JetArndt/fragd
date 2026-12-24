@@ -53,9 +53,19 @@ pub struct EngineConfig {
     #[serde(default)]
     pub force_relay: bool,
     /// LAN-only mode (default for desktop and Android): discover an embedded
-    /// local relay via UDP broadcast, or host one automatically.
+    /// local relay via UDP broadcast and a LAN subnet scan, or host one
+    /// automatically.
     #[serde(default)]
     pub local: bool,
+    /// Whether this instance may host the embedded LAN relay when no host is
+    /// found. Desktop and CLI hosts are enabled; Android sets this to false so
+    /// a phone always joins the relay hosted by a PC on the same network.
+    #[serde(default = "default_local_allow_host")]
+    pub local_allow_host: bool,
+}
+
+fn default_local_allow_host() -> bool {
+    true
 }
 
 impl EngineConfig {
@@ -68,6 +78,7 @@ impl EngineConfig {
             default_save_dir: None,
             force_relay: false,
             local: false,
+            local_allow_host: true,
         }
     }
 }
@@ -182,6 +193,7 @@ impl EngineHandle {
                         identity.clone(),
                         config.server_url.clone(),
                         config.local,
+                        config.local_allow_host,
                         ws_tx,
                     ));
                     let forward_tx = actor_tx.clone();

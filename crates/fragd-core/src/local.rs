@@ -15,10 +15,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fragd_server::{start as start_relay, RunningServer, ServerConfig};
-use tokio::net::UdpSocket;
-use tokio::sync::watch;
-use tokio::task::JoinHandle;
-use tokio::time::{timeout, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpStream, UdpSocket};
+use tokio::sync::{watch, Semaphore};
+use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::{timeout, timeout_at, Instant};
 
 pub const LOCAL_WS_PORT: u16 = 8787;
 pub const LOCAL_RELAY_PORT: u16 = 8788;
@@ -161,16 +162,147 @@ pub async fn start_local_host() -> Result<LocalHost, String> {
     })
 }
 
-/// Find an existing local relay, or become the host if none answers.
+/// Ask one IPv4 address whether it is running a FRAGD relay. The embedded
+/// server answers `/healthz` with `ok fragd-relay`, which lets a client find a
+/// host on its subnet even when UDP broadcast is filtered.
+pub async fn probe_relay_http(ip: Ipv4Addr) -> Option<String> {
+    let mut stream = timeout(
+        Duration::from_millis(180),
+        TcpStream::connect(SocketAddr::from((ip, LOCAL_WS_PORT))),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    let request =
+        format!("GET /healthz HTTP/1.0\r\nHost: {ip}:{LOCAL_WS_PORT}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.ok()?;
+    let mut buffer: Vec<u8> = Vec::with_capacity(256);
+    let read = timeout(Duration::from_millis(350), async {
+        let mut chunk = [0u8; 256];
+        loop {
+            match stream.read(&mut chunk).await {
+                Ok(0) | Err(_) => break,
+                Ok(count) => {
+                    buffer.extend_from_slice(&chunk[..count]);
+                    if buffer.len() >= 512 {
+                        break;
+                    }
+                }
+            }
+        }
+    })
+    .await;
+    if read.is_err() || buffer.is_empty() {
+        return None;
+    }
+    let response = String::from_utf8_lossy(&buffer).to_ascii_lowercase();
+    if response.contains(" 200") && response.contains("fragd-relay") {
+        Some(format!("ws://{ip}:{LOCAL_WS_PORT}/ws"))
+    } else {
+        None
+    }
+}
+
+/// Local IPv4 addresses of interfaces that can reach a LAN, even if `if_addrs`
+/// returns nothing (some Android builds restrict interface enumeration). A UDP
+/// `connect` selects a route without transmitting any packets.
+async fn active_local_ipv4s() -> Vec<Ipv4Addr> {
+    let mut found = Vec::new();
+    if let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await {
+        // TEST-NET-1 address: only used to ask the OS which local address a
+        // default route would use. No packet is sent by UDP connect.
+        if socket
+            .connect((Ipv4Addr::new(192, 0, 2, 1), 80))
+            .await
+            .is_ok()
+        {
+            if let Ok(local) = socket.local_addr() {
+                if let IpAddr::V4(v4) = local.ip() {
+                    if !v4.is_loopback() && !v4.is_link_local() {
+                        found.push(v4);
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Fallback when UDP broadcast is filtered (common on guest Wi-Fi, Android
+/// power-save multicast filters and some switches): probe port 8787 on the
+/// local IPv4 /24 and identify a FRAGD host through `/healthz`.
+pub async fn scan_for_local_relay(budget: Duration) -> Option<String> {
+    let deadline = Instant::now() + budget;
+    let mut targets: Vec<Ipv4Addr> = Vec::new();
+    let mut seen: HashSet<Ipv4Addr> = HashSet::new();
+    let mut locals: Vec<Ipv4Addr> = Vec::new();
+    if let Ok(interfaces) = if_addrs::get_if_addrs() {
+        for interface in interfaces {
+            if let if_addrs::IfAddr::V4(v4) = &interface.addr {
+                if v4.is_loopback() || v4.is_link_local() {
+                    continue;
+                }
+                locals.push(v4.ip);
+            }
+        }
+    }
+    for ip in active_local_ipv4s().await {
+        if !locals.contains(&ip) {
+            locals.push(ip);
+        }
+    }
+    for local_ip in locals {
+        let local = u32::from(local_ip);
+        let base = local & 0xFFFF_FF00;
+        for host in 1..=254u32 {
+            let candidate = Ipv4Addr::from(base | host);
+            if candidate != local_ip && seen.insert(candidate) {
+                targets.push(candidate);
+            }
+        }
+    }
+    if targets.is_empty() {
+        return None;
+    }
+
+    let permits = Arc::new(Semaphore::new(256));
+    let mut tasks = JoinSet::new();
+    for ip in targets {
+        let permits = permits.clone();
+        tasks.spawn(async move {
+            let _permit = permits.acquire_owned().await.ok()?;
+            probe_relay_http(ip).await
+        });
+    }
+    loop {
+        match timeout_at(deadline, tasks.join_next()).await {
+            Ok(Some(Ok(Some(url)))) => return Some(url),
+            Ok(Some(_)) => continue,
+            Ok(None) | Err(_) => return None,
+        }
+    }
+}
+
+/// Find an existing local relay, or become the host if allowed and none answers.
 ///
-/// If another instance is in the middle of starting its relay, binding fails
-/// and we give discovery one more, slightly longer chance.
-pub async fn resolve_local_relay(host_slot: &mut Option<LocalHost>) -> Result<String, String> {
+/// Android is client-only (`allow_host = false`) so a phone never splits the
+/// LAN into a second relay. A PC tries UDP discovery, then a quick subnet scan
+/// for a FRAGD host, and only then starts its embedded relay.
+pub async fn resolve_local_relay(
+    host_slot: &mut Option<LocalHost>,
+    allow_host: bool,
+) -> Result<String, String> {
     if let Some(host) = host_slot.as_ref() {
         return Ok(host.ws_url());
     }
-    if let Some(url) = discover_relay(Duration::from_millis(800)).await {
+    if let Some(url) = discover_relay(Duration::from_millis(700)).await {
         return Ok(url);
+    }
+    if let Some(url) = scan_for_local_relay(Duration::from_millis(2500)).await {
+        return Ok(url);
+    }
+    if !allow_host {
+        return Err("No FRAGD host found on this network. Open FRAGD on a PC.".to_string());
     }
     match start_local_host().await {
         Ok(host) => {
@@ -179,7 +311,10 @@ pub async fn resolve_local_relay(host_slot: &mut Option<LocalHost>) -> Result<St
             Ok(url)
         }
         Err(_) => {
+            // Another instance won the bind race or is still starting.
             if let Some(url) = discover_relay(Duration::from_millis(2000)).await {
+                Ok(url)
+            } else if let Some(url) = scan_for_local_relay(Duration::from_millis(2000)).await {
                 Ok(url)
             } else {
                 Err("No local FRAGD relay found on this network.".to_string())

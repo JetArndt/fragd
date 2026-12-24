@@ -21,22 +21,29 @@ The desktop app and the Android app default to LAN-only operation (`EngineConfig
    every interface broadcast address and `127.0.0.1` on port `8789`.
 2. An instance that hosts the LAN relay answers `FRAGD_RELAY_V1 8787 8788`; clients connect their
    WebSocket client to `ws://<responder-ip>:8787/ws`.
-3. If no relay answers within 0.8 s, the engine starts `fragd-server` in-process on `0.0.0.0:8787` /
-   `0.0.0.0:8788`, binds the UDP responder on `8789`, and uses `ws://127.0.0.1:8787/ws` itself.
-4. Binding 8787/8788 fails if another instance won the race; the loser probes discovery for up to 2 s and
-   joins the winner. If the host disappears, every reconnecting engine drops its local host state and the
-   election runs again.
-5. The server advertises its relay host from the WebSocket `Host` header, so a client that reached the host
+3. If no UDP reply arrives (broadcast filtered by Wi-Fi, Android power saving or switches), the engine
+   scans its local IPv4 `/24` for TCP `8787` and identifies a FRAGD host through `/healthz`
+   (`ok fragd-relay`). Interfaces come from `if_addrs` plus a UDP route lookup so Android still finds its
+   Wi-Fi address when interface enumeration is restricted.
+4. If no relay answers and the device may host (`EngineConfig.local_allow_host`, true on desktop and CLI,
+   false on Android), the engine starts `fragd-server` in-process on `0.0.0.0:8787` / `0.0.0.0:8788`,
+   binds the UDP responder on `8789`, and uses `ws://127.0.0.1:8787/ws` itself.
+5. Binding 8787/8788 fails if another instance won the race; the loser probes discovery and the subnet
+   scan, then joins the winner. If the host disappears, every reconnecting engine drops its local host
+   state and discovery/election runs again.
+6. The server advertises its relay host from the WebSocket `Host` header, so a client that reached the host
    at `192.168.1.20:8787` is told to use `192.168.1.20:8788` for relay fallback. Direct connections use the
    normal LAN candidates first.
-6. The embedded relay is the same authenticated `fragd-server` (registration signatures, five-second
+7. The embedded relay is the same authenticated `fragd-server` (registration signatures, five-second
    request cooldown, client/relay caps). It is reachable only on the local network interfaces; nothing is
    port-forwarded or registered publicly.
 
-Android uses the identical Rust local mode. Java acquires a `WifiManager.MulticastLock` so UDP broadcast
-discovery works, and declares `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and
-`CHANGE_WIFI_MULTICAST_STATE` permissions. A manually configured `--server`/`FRAGD_SERVER_URL` still selects
-the original remote-relay mode.
+Android uses the identical Rust local mode with `local_allow_host = false`, so a phone always joins the
+relay hosted by a PC on the same network instead of creating a separate relay; when no PC host exists it
+reports `No FRAGD host found on this network. Open FRAGD on a PC.` and keeps retrying. Java acquires a
+`WifiManager.MulticastLock` so UDP broadcast discovery works, and declares `INTERNET`,
+`ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and `CHANGE_WIFI_MULTICAST_STATE` permissions. A manually
+configured `--server`/`FRAGD_SERVER_URL` still selects the original remote-relay mode.
 
 ## Component layout
 

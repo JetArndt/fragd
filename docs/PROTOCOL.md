@@ -60,8 +60,9 @@ and code are derived on load. On Unix the file is created with mode `0600`.
 
 ## Signaling: WebSocket
 
-Endpoint: `GET /ws` (also `/`). `GET /healthz` is a plain health endpoint. WebSocket messages are text JSON.
-The server also accepts binary JSON frames and WebSocket Ping/Pong control frames.
+Endpoint: `GET /ws` (also `/`). `GET /healthz` is a plain health endpoint returning `ok fragd-relay`; the
+`fragd-relay` marker lets LAN clients recognize a FRAGD host during subnet scanning. WebSocket messages are
+text JSON. The server also accepts binary JSON frames and WebSocket Ping/Pong control frames.
 
 ### Registration
 
@@ -225,11 +226,19 @@ Local mode is a convenience layer in front of the same WebSocket signaling proto
   subnet broadcast address, and `127.0.0.1` (useful when several apps run on one machine).
 - The relay host listens on `0.0.0.0:8789` and replies unicast:
   `FRAGD_RELAY_V1 <ws_port> <relay_port>` (normally `FRAGD_RELAY_V1 8787 8788`).
+- If no UDP reply arrives within about 0.7 s, the client scans its local IPv4 `/24` (per non-loopback
+  interface, plus the default-route local address) and sends `GET /healthz` to TCP port `8787`. A host
+  answers `200` with the body `ok fragd-relay`; the client then uses `ws://<that-ip>:8787/ws`. This
+  fallback makes discovery work when UDP broadcast/multicast is filtered, which is common on Android and
+  guest Wi-Fi.
 - The client connects to `ws://<reply-source-ip>:<ws_port>/ws` and then follows the normal registration
   and signaling protocol above. The embedded relay uses the standard server ports 8787 (WebSocket) and
   8788 (relay TCP); if they are occupied, the instance that cannot bind waits for discovery instead.
-- Discovery replies are unauthenticated hints only: peer authentication still happens through registration
-  and the Noise handshake, so a forged reply cannot impersonate a peer or decrypt traffic.
+- Only host-capable instances (desktop/CLI) start a relay. Android sets `local_allow_host = false` and is a
+  pure client, so a phone and a PC on the same LAN always meet on the PC-hosted relay.
+- Discovery replies and `/healthz` responses are unauthenticated hints only: peer authentication still
+  happens through registration and the Noise handshake, so a forged reply cannot impersonate a peer or
+  decrypt traffic.
 
 ## Relay transport
 

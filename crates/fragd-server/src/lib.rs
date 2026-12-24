@@ -192,7 +192,9 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, String> {
 }
 
 async fn health() -> impl IntoResponse {
-    (StatusCode::OK, "ok\n")
+    // The `fragd-relay` marker lets LAN clients recognize a FRAGD host during
+    // subnet scanning when UDP broadcast discovery is filtered.
+    (StatusCode::OK, "ok fragd-relay\n")
 }
 
 async fn ws_handler(

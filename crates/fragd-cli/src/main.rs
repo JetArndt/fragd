@@ -112,6 +112,7 @@ fn build_config(options: &Options) -> EngineConfig {
         force_relay: std::env::var("FRAGD_FORCE_RELAY")
             .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(false),
+        local_allow_host: true,
     }
 }
 
