@@ -1,6 +1,6 @@
 # FRAGD
 
-**File Routing Across General Devices** — lightweight, open-source file sharing by Zeax.
+**File Routing Across General Devices** lightweight, open-source file sharing by Zeax.
 
 Two devices, one six-character code, one explicit approval. No account, no cloud storage, no installer
 framework, no Electron. FRAGD is a small native desktop utility with an end-to-end encrypted transfer
