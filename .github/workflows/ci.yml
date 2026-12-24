@@ -39,7 +39,7 @@ jobs:
 
       - name: Configure (Windows)
         if: runner.os == 'Windows'
-        run: cmake -S apps/desktop -B build/desktop -A x64
+        run: cmake -S apps/desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release
 
       - name: Configure (Linux / macOS)
         if: runner.os != 'Windows'
