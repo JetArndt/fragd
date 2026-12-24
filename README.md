@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="apps/desktop/assets/fragd-logo-light.png" alt="FRAGD logo" width="150">
+</p>
+
 # FRAGD
 
 **File Routing Across General Devices** lightweight, open-source file sharing by Zeax.
