@@ -1,0 +1,32 @@
+# Rust
+/target/
+
+# CMake / native builds
+/build/
+/build-flatpak/
+/out/
+/dist/
+/flatpak-stage/
+/repo/
+CMakeUserPresets.json
+
+# Android generated files (sources, wrapper and launcher icons are committed)
+/platforms/android/.gradle/
+/platforms/android/build/
+/platforms/android/app/build/
+/platforms/android/local.properties
+/platforms/android/app/src/main/assets/web/
+/platforms/android/app/src/main/jniLibs/
+*.keystore
+*.jks
+
+# Local runtime data
+.fragd/
+/tmp/
+*.log
+
+# Editors / operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,190 @@
+name: Release packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows portable + installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build desktop, server, CLI
+        shell: pwsh
+        run: |
+          cmake -S apps/desktop -B build/desktop -G "Visual Studio 17 2022" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/desktop --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release -p fragd-server -p fragd-cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Windows artifacts
+        shell: pwsh
+        run: |
+          $version = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.1.0" }
+          ./scripts/package-windows.ps1 -Version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux (.deb + AppImage)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config build-essential \
+            libgtk-3-dev libwebkit2gtk-4.1-dev curl file libfuse2
+
+      - name: Build
+        run: |
+          cargo build --release -p fragd-server -p fragd-cli
+          cmake -S apps/desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/desktop --parallel
+
+      - name: Build .deb and AppImage
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="0.1.0"; fi
+          export VERSION
+          bash packaging/linux/build-deb.sh
+          bash packaging/linux/build-appimage.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+          if-no-files-found: error
+
+  flatpak:
+    name: Linux (Flatpak bundle)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config build-essential \
+            libgtk-3-dev libwebkit2gtk-4.1-dev flatpak flatpak-builder elfutils curl
+
+      - name: Build desktop app
+        run: |
+          cmake -S apps/desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/desktop --parallel
+
+      - name: Prepare Flatpak staging tree
+        run: |
+          rm -rf flatpak-stage
+          mkdir -p flatpak-stage/bin \
+            flatpak-stage/share/applications \
+            flatpak-stage/share/icons/hicolor/256x256/apps \
+            flatpak-stage/share/icons/hicolor/128x128/apps
+          cp build/desktop/fragd flatpak-stage/bin/fragd
+          cp build/desktop/libfragd_core.so flatpak-stage/bin/libfragd_core.so
+          cp -R build/desktop/web flatpak-stage/bin/web
+          if [ -x /usr/bin/zenity ]; then cp /usr/bin/zenity flatpak-stage/bin/zenity; fi
+          if [ -x /usr/bin/xdg-open ]; then cp /usr/bin/xdg-open flatpak-stage/bin/xdg-open; fi
+          cp packaging/linux/org.fragd.FRAGD.desktop flatpak-stage/share/applications/
+          cp packaging/icons/org.fragd.FRAGD-256.png flatpak-stage/share/icons/hicolor/256x256/apps/org.fragd.FRAGD.png
+          cp packaging/icons/org.fragd.FRAGD-128.png flatpak-stage/share/icons/hicolor/128x128/apps/org.fragd.FRAGD.png
+
+      - name: Build Flatpak bundle
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.gnome.Platform//46 org.gnome.Sdk//46
+          flatpak-builder --user --repo=repo --force-clean build-flatpak packaging/flatpak/org.fragd.FRAGD.yml
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="0.1.0"; fi
+          mkdir -p dist
+          flatpak build-bundle repo "dist/fragd-${VERSION}-linux-x86_64.flatpak" org.fragd.FRAGD
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-packages
+          path: dist/*.flatpak
+          if-no-files-found: error
+
+  android:
+    name: Android (APK)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Build APK
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="0.1.0"; fi
+          export VERSION
+          bash scripts/build-android.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-packages
+          path: dist/*.apk
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, flatpak, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Write checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: FRAGD ${{ github.ref_name }}
+          generate_release_notes: true
+          files: dist/*
+          fail_on_unmatched_files: true

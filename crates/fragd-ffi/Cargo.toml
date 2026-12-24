@@ -1,0 +1,17 @@
+[package]
+name = "fragd-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "C ABI for the FRAGD transfer engine"
+
+[lib]
+name = "fragd_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+fragd-core = { path = "../fragd-core" }
+serde_json.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"

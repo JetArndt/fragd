@@ -1,0 +1,29 @@
+app-id: org.fragd.FRAGD
+runtime: org.gnome.Platform
+runtime-version: '46'
+sdk: org.gnome.Sdk
+command: fragd
+
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=home
+
+modules:
+  - name: fragd
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 bin/fragd /app/bin/fragd
+      - install -Dm644 bin/libfragd_core.so /app/bin/libfragd_core.so
+      - cp -R bin/web /app/bin/web
+      - if [ -f bin/zenity ]; then install -Dm755 bin/zenity /app/bin/zenity; fi
+      - if [ -f bin/xdg-open ]; then install -Dm755 bin/xdg-open /app/bin/xdg-open; fi
+      - install -Dm644 share/applications/org.fragd.FRAGD.desktop /app/share/applications/org.fragd.FRAGD.desktop
+      - install -Dm644 share/icons/hicolor/256x256/apps/org.fragd.FRAGD.png /app/share/icons/hicolor/256x256/apps/org.fragd.FRAGD.png
+      - install -Dm644 share/icons/hicolor/128x128/apps/org.fragd.FRAGD.png /app/share/icons/hicolor/128x128/apps/org.fragd.FRAGD.png
+    sources:
+      - type: dir
+        path: ../../flatpak-stage

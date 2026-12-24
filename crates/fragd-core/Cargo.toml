@@ -1,0 +1,28 @@
+[package]
+name = "fragd-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Encrypted peer-to-peer transfer engine for FRAGD"
+
+[dependencies]
+base64.workspace = true
+blake3.workspace = true
+dirs = "6"
+ed25519-dalek.workspace = true
+fragd-server = { path = "../fragd-server" }
+futures-util = "0.3"
+if-addrs = "0.13"
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+snow = "0.9"
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite = { version = "0.27", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+x25519-dalek.workspace = true
+fragd-proto = { path = "../fragd-proto" }
+
+[dev-dependencies]
+fragd-server = { path = "../fragd-server" }
+tempfile = "3"

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="FRAGD — send files between devices with a six-character code.">
+  <title>FRAGD</title>
+  <link rel="icon" type="image/png" href="assets/fragd-logo-light.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <main class="page">
+      <section class="hero" aria-labelledby="code-title">
+        <h1 class="code-title" id="code-title">Your Code</h1>
+        <div class="device-code" id="device-code">······</div>
+        <p class="connection-note" id="connection-note" hidden></p>
+
+        <div class="send-area">
+          <div class="send-bar">
+            <input class="code-input" id="recipient-code" type="text" inputmode="text"
+                   autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                   maxlength="6" placeholder="abc123" aria-label="Recipient code" aria-describedby="send-error">
+            <button class="bar-icon" id="choose-files" type="button" title="Choose files" aria-label="Choose files">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>
+              </svg>
+            </button>
+            <button class="bar-send" id="send-btn" type="button" disabled>Send</button>
+          </div>
+          <div class="send-note-row">
+            <span class="send-note" id="file-summary">4 TB max per transfer</span>
+            <button class="copy-link" id="copy-code" type="button" disabled>Copy code</button>
+          </div>
+          <p class="inline-error" id="send-error" role="alert" hidden></p>
+          <ul class="selected-files" id="selected-files" aria-label="Selected files" hidden></ul>
+        </div>
+      </section>
+
+      <section class="transfers" id="transfers-section" aria-labelledby="transfers-heading" hidden>
+        <h2 class="transfers-title" id="transfers-heading">Transfers</h2>
+        <div class="transfers-list" id="transfers-list"></div>
+      </section>
+
+      <section class="latest" aria-labelledby="latest-heading">
+        <h2 class="latest-title" id="latest-heading">Latest Transfers</h2>
+        <div class="cards" id="cards"></div>
+        <p class="cards-empty" id="cards-empty">No transfers yet.</p>
+      </section>
+    </main>
+
+    <button class="brand-link" id="brand-link" type="button" title="fragd.org" aria-label="Open fragd.org">
+      <img src="assets/fragd-logo-light.png" alt="" draggable="false">
+    </button>
+    <div class="copyright">Copyright Zeax, ORG.</div>
+  </div>
+
+  <div class="pc-editor" id="pc-editor" role="dialog" aria-label="Edit PC" hidden>
+    <div class="editor-head">
+      <span class="editor-title">Edit PC</span>
+      <span class="editor-code" id="editor-code"></span>
+    </div>
+    <div class="editor-preview" id="editor-preview"></div>
+    <label class="editor-label" for="editor-name">Name</label>
+    <input class="editor-input" id="editor-name" type="text" maxlength="48" autocomplete="off" spellcheck="false">
+    <div class="editor-label">Color</div>
+    <div class="editor-color-row">
+      <div class="editor-swatches" id="editor-swatches"></div>
+      <button class="editor-random" id="editor-random-color" type="button">Random</button>
+    </div>
+    <div class="editor-label">Font</div>
+    <div class="editor-fonts" id="editor-fonts"></div>
+    <div class="editor-actions">
+      <button class="editor-remove" id="editor-remove" type="button">Remove</button>
+      <span class="editor-spacer"></span>
+      <button class="btn btn-quiet" id="editor-cancel" type="button">Cancel</button>
+      <button class="btn btn-save" id="editor-save" type="button">Save</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript>FRAGD needs JavaScript enabled to show its interface.</noscript>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FRAGD
+GenericName=Local file sharing
+Comment=Send files to PCs and phones on your local network
+Exec=fragd %U
+Icon=org.fragd.FRAGD
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+StartupNotify=true
